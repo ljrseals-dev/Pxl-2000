@@ -1,73 +1,57 @@
-# PXL-2000 → Full Broadcast System
+# PXL-2000 / Pixelvision Emulation
 
-**One tree. Clear corridor. The depth appears because the foreground knows how to leave.**
+An isolated, historically inspired emulation of the 1987 Fisher-Price PXL-2000 visual and cassette-audio character.
 
-A modern professional 3CCD broadcast camera model evolved from the 1987 Fisher-Price PXL-2000 (Pixelvision / KiddieCorder).
+The historical profile is the primary camera path: monochrome 120 x 90 capture at approximately 15 FPS, frame-cached independently of the game render rate, nearest-neighbor scaling, exposure adaptation, and configurable tape-style degradation. The modern three-CCD broadcast experiment remains separate under `src/sensor`, `src/optics`, and `src/pipeline`; it is not part of the Pixelvision profile.
 
-## Concept
+## Pixelvision subsystem
 
-Starts from the historical PXL-2000:
-- Single mono frame-transfer CCD (120×90 @ ~15 fps)
-- Custom Sanyo LA7306M ASIC
-- Simple aspheric lens + IR/blue filter
-- Cassette tape recording (FM video + audio)
-- Built-in microphone
+- `src/pixelvision/core.py`: fixed 120 x 90 capture, 15 FPS clock, luminance conversion, exposure adaptation, deterministic grain/jitter/dropouts/scanlines, black-border composition.
+- `src/pixelvision/audio.py`: continuous mono audio filtering, anti-aliased resampling, quantization, hiss, and wow/flutter approximation (SciPy required).
+- `src/pixelvision/timeline.py`: timestamped independent video frames and audio chunks.
+- `shaders/pixelvision.frag`: GLSL 330 reference shader. Capture cadence is controlled by the CPU subsystem, not shader time.
+- `tests/test_pixelvision.py`: basic capture clock, geometry, deterministic output, and timeline tests.
 
-Scales it into a contemporary major-network style system:
-- **True 3CCD** (independent R, G, B sensors) → 4:4:4 sampling
-- Professional aspheric broadcast zoom lens model
-- Dichroic prism optical block
-- Full microphone + broadcast audio path
-- Dual storage: **CassetteTape** (heritage low-res path) + **MemoryCard** (modern full-res)
-- Default 1920×1080 per channel (easily scalable)
+## Quick use
 
-## Quick Start
+```python
+import numpy as np
+from src.pixelvision import PixelVisionCamera, PRESETS
+
+camera = PixelVisionCamera(PRESETS["original"])
+scene_rgb = np.zeros((720, 1280, 3), dtype=np.uint8)
+frame_120x90 = camera.update(scene_rgb, elapsed_seconds=0.0)
+display = camera.compose(1280, 720)
+```
+
+Call `update(scene_rgb, elapsed_seconds)` every game frame. The camera returns its cached frame until the next 1/15-second capture boundary. The scene must be RGB. The returned sensor frame is monochrome 120 x 90; `compose` produces a black-framed, nearest-neighbor display image.
+
+## Presets
+
+| Preset | Intent |
+|---|---|
+| `original` | Historically inspired default; not a claim of exact hardware calibration |
+| `clean` | Reduced artifacts |
+| `worn_cassette` | Stronger grain and instability |
+| `severe_tracking` | Exaggerated horizontal instability |
+| `game_horror` | Artistic treatment, not historical |
+
+Use `CassetteAudioProcessor` for continuous audio chunks at its configured input rate. Its default effective rate is 10 kHz. SciPy is required because the audio path deliberately refuses to perform unsafe, unfiltered downsampling.
+
+## Existing modern camera experiment
+
+The original three-CCD/lens/prism implementation is retained as a separate experimental model. It must not be used as evidence of historical PXL-2000 hardware behavior or mixed into the Pixelvision default.
+
+## Verification
+
+Run:
 
 ```bash
-python -m venv venv
-source venv/bin/activate          # Windows: venv\Scripts\activate
-pip install -r requirements.txt
-python examples/full_broadcast_demo.py
+python -m unittest discover -s tests -v
 ```
 
-This captures a frame through the full pipeline, records audio, writes to both cassette and memory-card paths, and saves preview images.
-
-## Project Layout
-
-```
-pxl2000_full_broadcast_system/
-├── README.md
-├── requirements.txt
-├── docs/TECHNICAL.md
-├── examples/
-│   └── full_broadcast_demo.py
-└── src/
-    ├── sensor/ccd.py          # CCDChannel + ThreeCCD
-    ├── optics/lens_prism.py   # BroadcastLens + DichroicPrism
-    ├── audio/microphone.py    # Microphone + level processing
-    ├── storage/media.py       # CassetteTape + MemoryCard
-    └── pipeline/camera.py     # FullBroadcastCamera
-```
-
-## Key Classes
-
-| Class              | Role |
-|--------------------|------|
-| `CCDChannel`       | Single modern CCD with shot/read/dark/PRNU noise, QE, full-well |
-| `ThreeCCD`         | Independent R/G/B channels + capture |
-| `BroadcastLens`    | Aspheric/professional broadcast lens (transmission, vignetting, aperture) |
-| `DichroicPrism`    | Optical color separation |
-| `Microphone`       | Mic model + level processing |
-| `CassetteTape`     | Heritage low-res path (PXL-2000 DNA) |
-| `MemoryCard`       | Modern full-resolution storage |
-| `FullBroadcastCamera` | Complete shoot() pipeline |
-
-## Heritage Notes
-
-- Original sensor: 120 × 90 @ 15 fps (US Patent 4,875,107)
-- Custom processor: Sanyo LA7306M
-- Community resources: r/Pixelvision, sevkeifert/pxl-2000-decoder, mwturvey/pxl2000_Magic
+A test is only considered passed when this command has actually been run in the target environment. Renderer-specific Godot, Unity URP, and WebGL shader ports, game-engine integration, hardware-accurate tape encoding, and measured historical border calibration are not yet claimed as implemented.
 
 ## License
 
-MIT – free to use, modify, and build upon.
+MIT. Preserve the repository LICENSE and applicable file-level notices.

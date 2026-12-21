@@ -1,53 +1,31 @@
-# Technical Notes
+# Pixelvision Technical Notes
 
-## Historical Anchor: US Patent 4,875,107
+## Historical profile boundary
 
-Inventor: James C. Wickstead (Wickstead Design Associates)  
-Filed: 4 Dec 1986 · Issued: 17 Oct 1989
+The primary profile models the recognizable constraints of the Fisher-Price PXL-2000: monochrome imagery, nominal 120 x 90 capture, and approximately 15 frames per second. These values are treated as the target emulation envelope. Other details that require primary-source calibration are exposed as tunable artistic parameters rather than asserted as exact factory specifications.
 
-Key points used as the DNA of this model:
-- Frame-transfer CCD, 120 columns × 90 rows
-- ~15 frames per second
-- Custom timing / AGC / framestore ASIC (LA7306M in the real hardware)
-- Simple aspheric lens + IR-blocking filter
-- FM modulation onto compact audio cassette
+The original project README described a modern three-CCD broadcast camera. That experiment remains separate and optional; it is not a faithful representation of the PXL-2000.
 
-## Modern Scaling Choices
+## Capture and display clocks
 
-| Original              | This System                          |
-|-----------------------|--------------------------------------|
-| 1 mono CCD            | 3 independent CCDs (R, G, B)         |
-| 120 × 90              | 1920 × 1080 (configurable)           |
-| ~15 fps               | 24 / 30 / 60 fps capable             |
-| Cassette only         | Cassette (heritage) + Memory Card    |
-| Built-in mic          | Full microphone model + processing   |
-| RF output             | Digital frames + audio + metadata    |
+The PixelVisionCamera accepts a game-rendered RGB scene and an elapsed recording timestamp. It samples luminance and updates its 120 x 90 cached frame only when a 15 Hz capture boundary is crossed. Calls between capture boundaries return the same frame object. If game updates skip multiple capture boundaries, the latest scene is captured once; the system does not fabricate missing historical frames.
 
-## Noise & Sensor Model
+The image uses nearest-neighbor sampling. The display composition adds a configurable black inset (default 14% per side) and preserves 4:3 geometry. This is a starting calibration value, not a measured specification for every original display or recording.
 
-Each `CCDChannel` implements:
-- Photon shot noise
-- Read noise
-- Dark current
-- Photo-response non-uniformity (PRNU)
-- Quantum efficiency (QE)
-- Full-well capacity
-- Analog gain → digital conversion
+## Image response
 
-## Optical Path
+RGB input is converted using Rec. 709-style luma coefficients requested for this emulation: 0.299 R + 0.587 G + 0.114 B. Exposure adaptation targets average sensor luminance with a nominal 0.4 second response. Grain, scanline modulation, per-row horizontal displacement, and dropouts are deterministic for a given seed and capture index.
 
-1. `BroadcastLens` – aspheric-inspired transmission, vignetting, aperture effects
-2. `DichroicPrism` – ideal color separation into R/G/B paths
-3. Independent sensors capture each channel
+The terms “scanline” and “tape artifact” describe separate visual controls. Scanline modulation is a display/stylistic treatment; jitter and dropouts are tape/signal-inspired degradation. These controls are approximations, not a circuit-level reconstruction.
 
-## Storage Paths
+## Audio path
 
-- **CassetteTape**: downscales, applies PXL-style post-process (blur, lag, borders, posterization), stores low-res frames + audio
-- **MemoryCard**: stores full-resolution RGB + metadata
+Audio has an independent sample clock and is never reduced to 15 samples per second. The optional SciPy-backed path applies a 300-3500 Hz band-pass, anti-aliased polyphase resampling (10 kHz default), quantization, hiss, and continuous-time wow/flutter modulation. This is a creative approximation. It does not claim to reproduce the original machine's exact FM encoding, cassette transport, or microphone response.
 
-## Extending
+## Shader
 
-- Change resolution in `ThreeCCD` / `FullBroadcastCamera`
-- Add 4K mode by setting height/width
-- Replace the simple cassette FM approximation with a more accurate signal model
-- Feed the heritage path into generative-video style transfer pipelines
+`shaders/pixelvision.frag` is a GLSL 330 reference for border composition, explicit texel-center nearest sampling, exposure, contrast, noise, scanline modulation, and optional tint. It is not a portable shader for Godot, Unity URP, and WebGL without environment-specific adaptation and validation.
+
+## Verification status
+
+The unit tests cover basic geometry, capture caching/rate, deterministic image output, and timeline behavior. Audio filter response, resampling quality, bit-depth behavior, wow/flutter spectral behavior, end-to-end recording/playback, and engine-specific shader compilation still require dedicated tests. Do not report these as verified until run.
